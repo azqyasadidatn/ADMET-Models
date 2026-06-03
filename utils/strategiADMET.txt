@@ -1,0 +1,211 @@
+================================================================================
+          BLUEPRINT ARCHITECTURE: 9 ADMET XGBOOST MULTI-MODEL PIPELINE
+================================================================================
+Target Sistem  : Otomasi Training & Analisis Validitas Komputasi
+Bahasa/Engine  : Python 3 / XGBoost Engine / RDKit Library
+Struktur Data  : Morgan Fingerprint 2048-bit (ECFP4)
+Rasio Splitting: 80% Train, 10% Valid, 10% Test (Scaffold Splitting)
+================================================================================
+
+--------------------------------------------------------------------------------
+LANGKAH 1: STRATEGI PENANGANAN DATA MULTITASK TOX21 (PERSPEKTIF IT)
+--------------------------------------------------------------------------------
+1. Karakteristik Dataset:
+   File 'tox21.csv' membawa data multitask biner dengan 5 kolom target (NR-AR, 
+   NR-ER, ...). Data memiliki banyak entri kosong (NaN).
+2. Aturan Logika Handling untuk AI:
+   - JANGAN melakukan dropna() secara global pada file induk pandas DataFrame.
+   - Lakukan pembersihan secara LOKAL dan DINAMIS di dalam loop setiap task.
+   - Saat iterasi memproses kolom 'NR-AR', buang baris yang bernilai NaN HANYA 
+     pada kolom 'NR-AR' tersebut sebelum ekstraksi fitur dilakukan.
+   - Konversi string SMILES menjadi array NumPy biner bertipe 'np.int8' lewat 
+     fitur Morgan Fingerprint (radius=2, nBits=2048) untuk menjamin efisiensi memori.
+
+--------------------------------------------------------------------------------
+LANGKAH 2: KODE PIPELINE TRAINING MASSAL (XGBOOST ENGINE)
+--------------------------------------------------------------------------------
+Buat file bernama 'train_admet_xgboost.py' di dalam folder 'train/'. Isinya:
+
+import os
+import pandas as pd
+import numpy as np
+import xgboost as xgb
+from rdkit import Chem
+from rdkit.Chem import AllChem
+from sklearn.metrics import roc_auc_score, mean_squared_error
+import joblib
+
+PROCESSED_DIR = r"D:\KAMPUS\gemastik25\Data\Processed"
+MODEL_OUTPUT_DIR = r"D:\KAMPUS\gemastik25\Data\model"
+os.makedirs(MODEL_OUTPUT_DIR, exist_ok=True)
+
+ADMET_TASKS = {
+    'XGB_BBBP': ('BBBP', 'p_np', 'classification'),
+    'XGB_ClinTox': ('clintox', 'FDA_APPROVED', 'classification'),
+    'XGB_Tox21_NR_AR': ('tox21', 'NR-AR', 'classification'),
+    'XGB_Tox21_NR_ER': ('tox21', 'NR-ER', 'classification'),
+    'XGB_Tox21_NR_AhR': ('tox21', 'NR-AhR', 'classification'),
+    'XGB_Tox21_SR_HSE': ('tox21', 'SR-HSE', 'classification'),
+    'XGB_Tox21_SR_MMP': ('tox21', 'SR-MMP', 'classification'),
+    'XGB_ESOL': ('delaney-processed', 'measured log solubility in mols per litre', 'regression'),
+    'XGB_Lipophilicity': ('Lipophilicity', 'exp', 'regression')
+}
+
+def extract_features(df, target_col):
+    df_clean = df.dropna(subset=[target_col]).copy()
+    X_list, y_list = [], []
+    for _, row in df_clean.iterrows():
+        smiles_col = 'smiles' if 'smiles' in df_clean.columns else 'mol'
+        mol = Chem.MolFromSmiles(row[smiles_col])
+        if mol is not None:
+            fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius=2, nBits=2048)
+            arr = np.zeros((1,), dtype=np.int8)
+            Chem.DataStructs.ConvertToNumpyArray(fp, arr)
+            X_list.append(arr)
+            y_list.append(row[target_col])
+    return np.array(X_list), np.array(y_list)
+
+print("=== STARTING ADMET MULTI-MODEL TRAINING PIPELINE ===")
+for model_name, (folder, target_col, task_type) in ADMET_TASKS.items():
+    print(f"\nProcessing Task: {model_name}")
+    train_path = os.path.join(PROCESSED_DIR, folder, "train.csv")
+    valid_path = os.path.join(PROCESSED_DIR, folder, "valid.csv")
+    test_path  = os.path.join(PROCESSED_DIR, folder, "test.csv")
+    
+    if not os.path.exists(train_path): continue
+    
+    X_train, y_train = extract_features(pd.read_csv(train_path), target_col)
+    X_valid, y_valid = extract_features(pd.read_csv(valid_path), target_col)
+    X_test, y_test   = extract_features(pd.read_csv(test_path), target_col)
+    
+    dtrain = xgb.DMatrix(X_train, label=y_train)
+    dvalid = xgb.DMatrix(X_valid, label=y_valid)
+    
+    if task_type == 'classification':
+        params = {'max_depth': 6, 'eta': 0.1, 'objective': 'binary:logistic', 'eval_metric': 'auc', 'seed': 42}
+    else:
+        params = {'max_depth': 6, 'eta': 0.1, 'objective': 'reg:squarederror', 'eval_metric': 'rmse', 'seed': 42}
+        
+    bst_model = xgb.train(params, dtrain, num_boost_round=1000, evals=[(dvalid, 'validation')], early_stopping_rounds=30, verbose_eval=False)
+    
+    output_model_path = os.path.join(MODEL_OUTPUT_DIR, f"{model_name}.pkl")
+    joblib.dump(bst_model, output_model_path)
+    print(f"  -> Saved Model to disk: {output_model_path}")
+
+print("\n=== PIPELINE TRAINING SELESAI. 9 MODEL SPECIALIST SIAP! ===")
+
+--------------------------------------------------------------------------------
+LANGKAH 3: HASIL AKHIR PADA STRUKTUR FOLDER SETELAH SKRIP DIJALANKAN
+--------------------------------------------------------------------------------
+Sistem harus memastikan file biner berekstensi '.pkl' tersimpan otomatis di
+direktori Data/model/ dengan skema penamaan berikut:
+gemastik25/
+├── Data/
+│   ├── dataRaw/ (bace.csv, BBBP.csv, clintox.csv, tox21.csv, dll)
+│   ├── Processed/ (Sub-folder dataset hasil pemisahan train, valid, test)
+│   └── model/
+│       ├── XGB_BBBP.pkl
+│       ├── XGB_ClinTox.pkl
+│       ├── XGB_Tox21_NR_AR.pkl
+│       ├── XGB_Tox21_NR_ER.pkl
+│       ├── XGB_Tox21_NR_AhR.pkl
+│       ├── XGB_Tox21_SR_HSE.pkl
+│       ├── XGB_Tox21_SR_MMP.pkl
+│       ├── XGB_ESOL.pkl
+│       └── XGB_Lipophilicity.pkl
+└── train/
+    ├── train_admet_xgboost.py
+    └── analisis_performa.py
+
+--------------------------------------------------------------------------------
+LANGKAH 4: METODE ANALISIS KLASIFIKASI (UNTUK 7 MODEL ADMET)
+--------------------------------------------------------------------------------
+Aturan Evaluasi Komputasional untuk Tugas Klasifikasi:
+1. Ekstrak Confusion Matrix penuh (Mendapatkan nilai murni TP, TN, FP, FN).
+2. Hitung Metrik F1-Score sebagai penilai keandalan utama sistem pada kondisi data
+   tidak seimbang (imbalanced) untuk menyeimbangkan nilai Precision dan Recall.
+3. Jalankan Overfitting Gap Analysis: Bandingkan metrik ROC-AUC pada data Train 
+   dengan data Test. Toleransi maksimal selisih adalah <= 0.05 (5%).
+
+--------------------------------------------------------------------------------
+LANGKAH 5: METODE ANALISIS REGRESI (UNTUK ESOL & LIPOPHILICITY)
+--------------------------------------------------------------------------------
+Aturan Evaluasi Komputasional untuk Tugas Regresi Kontinu:
+1. Hitung Root Mean Squared Error (RMSE) untuk memantau keberadaan galat kuadrat
+   ekstrem (outlier tebakan), didampingi Mean Absolute Error (MAE) untuk galat linier.
+2. Hitung Pearson Correlation Coefficient (R) untuk mengukur kualitas ketepatan
+   tren linearitas arah korelasi prediksi.
+3. Hitung Koefisien Determinasi (R2 Score) untuk melihat persentase variansi 
+   data riil yang berhasil ditiru fungsi aproksimasi pohon keputusan XGBoost.
+
+--------------------------------------------------------------------------------
+LANGKAH 6: SKRIP TAMBAHAN KHUSUS UNTUK ANALISIS MENDALAM (EVALUATION SUITE)
+--------------------------------------------------------------------------------
+Buat file bernama 'analisis_performa.py' di folder 'train/' untuk membedah metrik.
+
+import os
+import pandas as pd
+import numpy as np
+import xgboost as xgb
+import joblib
+from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score, r2_score, mean_absolute_error, mean_squared_error
+from scipy.stats import pearsonr
+from rdkit import Chem
+from rdkit.Chem import AllChem
+
+PROCESSED_DIR = r"D:\KAMPUS\gemastik25\Data\Processed"
+MODEL_DIR = r"D:\KAMPUS\gemastik25\Data\model"
+
+def extract_features(df, target_col):
+    df_clean = df.dropna(subset=[target_col]).copy()
+    X_list, y_list = [], []
+    for _, row in df_clean.iterrows():
+        smiles_col = 'smiles' if 'smiles' in df_clean.columns else 'mol'
+        mol = Chem.MolFromSmiles(row[smiles_col])
+        if mol is not None:
+            fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius=2, nBits=2048)
+            arr = np.zeros((1,), dtype=np.int8)
+            Chem.DataStructs.ConvertToNumpyArray(fp, arr)
+            X_list.append(arr)
+            y_list.append(row[target_col])
+    return np.array(X_list), np.array(y_list)
+
+def run_evaluation_suite():
+    # Contoh Analisis Tugas Klasifikasi (XGB_BBBP)
+    print("=== PERFORMANCE ANALYSIS: KLASIFIKASI ADMET (BBBP) ===")
+    model_bbbp = joblib.load(os.path.join(MODEL_DIR, "XGB_BBBP.pkl"))
+    test_bbbp = pd.read_csv(os.path.join(PROCESSED_DIR, "BBBP", "test.csv"))
+    X_t, y_t = extract_features(test_bbbp, "p_np")
+    
+    preds_prob = model_bbbp.predict(xgb.DMatrix(X_t))
+    preds_class = (preds_prob > 0.5).astype(int)
+    
+    print(f"Confusion Matrix:\n{confusion_matrix(y_t, preds_class)}")
+    print(f"ROC-AUC Score: {roc_auc_score(y_t, preds_prob):.4f}")
+    print("\nClassification Report:")
+    print(classification_report(y_t, preds_class))
+    
+    # Contoh Analisis Tugas Regresi (XGB_ESOL)
+    print("\n=== PERFORMANCE ANALYSIS: REGRESI ADMET (ESOL) ===")
+    model_esol = joblib.load(os.path.join(MODEL_DIR, "XGB_ESOL.pkl"))
+    test_esol = pd.read_csv(os.path.join(PROCESSED_DIR, "delaney-processed", "test.csv"))
+    X_t_reg, y_t_reg = extract_features(test_esol, "measured log solubility in mols per litre")
+    
+    preds_reg = model_esol.predict(xgb.DMatrix(X_t_reg))
+    
+    rmse = np.sqrt(mean_squared_error(y_t_reg, preds_reg))
+    mae = mean_absolute_error(y_t_reg, preds_reg))
+    r2 = r2_score(y_t_reg, preds_reg)
+    r_pearson, _ = pearsonr(y_t_reg, preds_reg)
+    
+    print(f"Pearson Correlation (R) : {r_pearson:.4f}")
+    print(f"R-Squared (R2 Score)    : {r2:.4f}")
+    print(f"RMSE                    : {rmse:.4f}")
+    print(f"MAE                     : {mae:.4f}")
+
+if __name__ == "__main__":
+    run_evaluation_suite()
+================================================================================
+
+
+KAMU BOLEH MENYESUAIKAN PROGRAM AGAR MENDAPATKAN HASIL TERBAIK
