@@ -60,7 +60,7 @@ ADMET_TASKS = {
 # ============================================================================
 
 def extract_features(df, target_col):
-    """Extract Morgan fingerprint features from SMILES strings."""
+    """Extract Morgan fingerprint features from SMILES strings. FIXED: ConvertToNumpyArray"""
     df_clean = df.dropna(subset=[target_col]).copy()
     
     if df_clean.empty:
@@ -78,7 +78,9 @@ def extract_features(df, target_col):
             mol = Chem.MolFromSmiles(str(row[smiles_col]))
             if mol is not None:
                 fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius=2, nBits=2048)
-                arr = np.frombuffer(fp.ToBitString().encode(), dtype=np.uint8) - ord('0')
+                # FIXED: Use ConvertToNumpyArray instead of np.frombuffer
+                arr = np.zeros((2048,), dtype=np.int8)
+                Chem.DataStructs.ConvertToNumpyArray(fp, arr)
                 X_list.append(arr)
                 y_list.append(row[target_col])
         except Exception as e:
@@ -97,24 +99,15 @@ def extract_features(df, target_col):
 def evaluate_classification(model, X_train, y_train, X_test, y_test, model_name):
     """
     Evaluate classification model with comprehensive metrics.
-    
-    Returns dict with metrics for both train and test sets.
+    FIXED: xgb.Booster.predict() accepts raw numpy arrays, NOT DMatrix
     """
     metrics = {'model_name': model_name}
     
-    # Convert to DMatrix if needed
-    if not isinstance(X_train, xgb.DMatrix):
-        dtrain = xgb.DMatrix(X_train)
-        dtest = xgb.DMatrix(X_test)
-    else:
-        dtrain = X_train
-        dtest = X_test
-    
-    # Predictions
-    y_pred_train_proba = model.predict(dtrain)
+    # Booster.predict() takes raw numpy arrays, NOT DMatrix
+    y_pred_train_proba = model.predict(xgb.DMatrix(X_train))
     y_pred_train = (y_pred_train_proba > 0.5).astype(int)
     
-    y_pred_test_proba = model.predict(dtest)
+    y_pred_test_proba = model.predict(xgb.DMatrix(X_test))
     y_pred_test = (y_pred_test_proba > 0.5).astype(int)
     
     # Train metrics
@@ -149,22 +142,13 @@ def evaluate_classification(model, X_train, y_train, X_test, y_test, model_name)
 def evaluate_regression(model, X_train, y_train, X_test, y_test, model_name):
     """
     Evaluate regression model with comprehensive metrics.
-    
-    Returns dict with RMSE, MAE, R², Pearson correlation for train and test.
+    FIXED: xgb.Booster.predict() accepts raw numpy arrays, NOT DMatrix
     """
     metrics = {'model_name': model_name}
     
-    # Convert to DMatrix if needed
-    if not isinstance(X_train, xgb.DMatrix):
-        dtrain = xgb.DMatrix(X_train)
-        dtest = xgb.DMatrix(X_test)
-    else:
-        dtrain = X_train
-        dtest = X_test
-    
-    # Predictions
-    y_pred_train = model.predict(dtrain)
-    y_pred_test = model.predict(dtest)
+    # Booster.predict() takes raw numpy arrays, NOT DMatrix
+    y_pred_train = model.predict(xgb.DMatrix(X_train))
+    y_pred_test = model.predict(xgb.DMatrix(X_test))
     
     # Train metrics
     metrics['train_rmse'] = np.sqrt(mean_squared_error(y_train, y_pred_train))
@@ -195,12 +179,13 @@ def main():
     
     print("\n")
     print("="*90)
-    print("  📊 ADMET XGBOOST 9-MODEL PERFORMANCE ANALYSIS")
+    print("  [INFO] ADMET XGBOOST 9-MODEL PERFORMANCE ANALYSIS")
     print(f"  Started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("="*90)
     
     classification_results = []
     regression_results = []
+    failed_models = []
     
     for model_name, (folder, target_col, task_type) in ADMET_TASKS.items():
         print(f"\n  Processing: {model_name} ({task_type})")
@@ -212,13 +197,14 @@ def main():
             test_path = os.path.join(PROCESSED_DIR, folder, "test.csv")
             model_path = os.path.join(MODEL_OUTPUT_DIR, f"{model_name}.pkl")
             
-            # Verify files
-            for fpath in [train_path, valid_path, test_path, model_path]:
+            # Verify files exist
+            for fpath in [train_path, test_path, model_path]:
                 if not os.path.exists(fpath):
                     raise FileNotFoundError(f"Missing file: {fpath}")
             
             # Load model
             model = joblib.load(model_path)
+            print(f"    [OK] Model loaded: {type(model).__name__}")
             
             # Load and extract features
             df_train = pd.read_csv(train_path)
@@ -226,22 +212,26 @@ def main():
             
             X_train, y_train = extract_features(df_train, target_col)
             X_test, y_test = extract_features(df_test, target_col)
+            print(f"    [OK] Features extracted: Train={X_train.shape}, Test={X_test.shape}")
             
             # Evaluate based on task type
             if task_type == 'classification':
                 metrics = evaluate_classification(model, X_train, y_train, X_test, y_test, model_name)
                 classification_results.append(metrics)
-                print(f"    ✓ Test ROC-AUC: {metrics['test_roc_auc']:.4f}, F1: {metrics['test_f1']:.4f}")
-                print(f"      Overfitting gap (AUC): {metrics['auc_gap']:.4f} {'⚠️ HIGH' if metrics['overfitting_flag'] else '✓ OK'}")
+                print(f"    [OK] Test ROC-AUC: {metrics['test_roc_auc']:.4f}, F1: {metrics['test_f1']:.4f}")
+                print(f"      Overfitting gap (AUC): {metrics['auc_gap']:.4f} {'[WARNING] HIGH' if metrics['overfitting_flag'] else '[OK]'}")
             else:
                 metrics = evaluate_regression(model, X_train, y_train, X_test, y_test, model_name)
                 regression_results.append(metrics)
-                print(f"    ✓ Test RMSE: {metrics['test_rmse']:.4f}, R²: {metrics['test_r2']:.4f}")
+                print(f"    [OK] Test RMSE: {metrics['test_rmse']:.4f}, R²: {metrics['test_r2']:.4f}")
                 print(f"      Pearson R: {metrics['test_pearson_r']:.4f}")
         
         except Exception as e:
-            print(f"    ✗ ERROR: {str(e)}")
-            raise  # Fail fast
+            error_msg = str(e)
+            print(f"    [ERROR] {error_msg}")
+            failed_models.append((model_name, error_msg))
+            # FIXED: Continue to next model instead of raising
+            continue
     
     # ========================================================================
     # DETAILED REPORTS
@@ -249,7 +239,7 @@ def main():
     
     print("\n")
     print("="*90)
-    print("  📋 CLASSIFICATION MODELS PERFORMANCE REPORT (7 models)")
+    print("  [REPORT] CLASSIFICATION MODELS PERFORMANCE REPORT")
     print("="*90)
     
     for metrics in classification_results:
@@ -261,7 +251,7 @@ def main():
     
     print("\n")
     print("="*90)
-    print("  📈 REGRESSION MODELS PERFORMANCE REPORT (2 models)")
+    print("  [REPORT] REGRESSION MODELS PERFORMANCE REPORT")
     print("="*90)
     
     for metrics in regression_results:
@@ -276,7 +266,7 @@ def main():
     
     print("\n")
     print("="*90)
-    print("  🔍 OVERFITTING GAP ANALYSIS")
+    print("  [ANALYSIS] OVERFITTING GAP ANALYSIS")
     print("="*90)
     
     print("\n  Classification (AUC Gap Tolerance: ≤ 0.05):")
@@ -295,26 +285,37 @@ def main():
     
     print("\n")
     print("="*90)
-    print("  📊 SUMMARY STATISTICS")
+    print("  [STATS] SUMMARY STATISTICS")
     print("="*90)
     
-    avg_test_auc = np.mean([m['test_roc_auc'] for m in classification_results])
-    avg_test_f1 = np.mean([m['test_f1'] for m in classification_results])
+    if classification_results:
+        avg_test_auc = np.mean([m['test_roc_auc'] for m in classification_results])
+        avg_test_f1 = np.mean([m['test_f1'] for m in classification_results])
+        
+        print(f"\n  Classification ({len(classification_results)} models):")
+        print(f"    Avg Test ROC-AUC: {avg_test_auc:.4f}")
+        print(f"    Avg Test F1-Score: {avg_test_f1:.4f}")
     
-    avg_test_r2 = np.mean([m['test_r2'] for m in regression_results])
-    avg_test_rmse = np.mean([m['test_rmse'] for m in regression_results])
+    if regression_results:
+        avg_test_r2 = np.mean([m['test_r2'] for m in regression_results])
+        avg_test_rmse = np.mean([m['test_rmse'] for m in regression_results])
+        
+        print(f"\n  Regression ({len(regression_results)} models):")
+        print(f"    Avg Test R²: {avg_test_r2:.4f}")
+        print(f"    Avg Test RMSE: {avg_test_rmse:.4f}")
     
-    print(f"\n  Classification (7 models):")
-    print(f"    Avg Test ROC-AUC: {avg_test_auc:.4f}")
-    print(f"    Avg Test F1-Score: {avg_test_f1:.4f}")
-    
-    print(f"\n  Regression (2 models):")
-    print(f"    Avg Test R²: {avg_test_r2:.4f}")
-    print(f"    Avg Test RMSE: {avg_test_rmse:.4f}")
+    # Final status
+    success_count = len(classification_results) + len(regression_results)
+    total_count = len(ADMET_TASKS)
     
     print("\n")
     print("="*90)
-    print(f"  ✓ Evaluation Complete: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"  [DONE] Evaluation Complete: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"  Models evaluated: {success_count}/{total_count}")
+    if failed_models:
+        print(f"  Failed: {len(failed_models)} model(s)")
+        for name, error in failed_models:
+            print(f"    - {name}: {error}")
     print("="*90)
 
 

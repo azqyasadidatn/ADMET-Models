@@ -1,0 +1,28 @@
+[ Folder PDBbind 3D ]
+  ├── 1a1e_protein.pdb  ──► Parser Biopython ──► Ekstrak Koordinat CA Atom ──┐
+  └── 1a1e_ligand.sdf   ──► Parser RDKit     ──► Ekstrak Koordinat Semua Atom ┼─► [ Gabung Ruang Spasial 3D ]
+                                                                             │
+[ Index_Data.csv ]      ──► Ambil Label Afinitas (Variabel Y) ───────────────┘
+
+
+PEMBAGIAN DATA
+
+
+TAHAPAN MODEL GNN
+Fase Konvolusi Graf (Graph Convolution / Message Passing):Batch data graf dialirkan masuk melewati beberapa layer konvolusi graf 
+(misalnya memakai GCNConv, GATConv, atau SAGEConv).
+Di dalam setiap layer, terjadi proses Message Passing: Setiap atom akan memperbarui nilai fiturnya sendiri dengan cara mengagregasikan 
+informasi dari atom-atom tetangganya yang terhubung lewat edge jarak $\le 5.0$ Å tadi.Proses konvolusi yang berulang membuat model GNN mulai 
+memahami lingkungan lokal kimiawi, geometri saku protein, dan topologi kecocokan molekul obat.Penyatuan Komponen Graf (Global Pooling / Readout Layer):
+Setelah fitur setiap atom selesai diperbarui pada layer konvolusi terakhir, struktur data masih berbentuk matriks atom individual.
+Model melewatkan data ke Readout Layer menggunakan fungsi global_mean_pool atau global_max_pool.Fungsi ini meratakan dan menyatukan ribuan informasi atom 
+individual tersebut menjadi satu vektor tunggal berdimensi tetap (misal: vektor berukuran $1 \times 256$) yang merepresentasikan 
+total profil interaksi 3D ligan-protein tersebut.Prediksi Regresi Kontinu (Fully Connected Layers):Vektor representasi tunggal tadi dilempar ke jaringan 
+saraf linier standar (Fully Connected / Linear Layers).Lapisan terakhir bertugas menembakkan satu angka output kontinu berupa prediksi nilai afinitas 
+pIC_{50}$ atau $- \log K_d$).Analisis Galat Numerik & Optimasi (Loss Function & Backpropagation):Angka hasil tebakan GNN dihitung selisihnya dengan nilai 
+laboratorium menggunakan Mean Squared Error (MSE Loss) sebagai fungsi penilai galat numerik.Melalui proses Backpropagation, nilai eror dihitung 
+turunannya (gradient descent) ke belakang.Algoritma Optimizer (Adam) memperbarui bobot-bobot matematis pada setiap layer konvolusi graf secara otomatis.
+ini diulang secara sekuensial dari batch ke batch selama sekian banyak putaran (Epoch) sampai nilai eror mengecil mendekati nol dan model dinyatakan konvergen.
+Evaluasi dan Ekspor Model (Model Persistence):Model dilatih hingga performa terbaiknya tercapai pada data Validation.Sebagai validasi akhir, model disuruh menebak 
+data kunci Test Set untuk mengeluarkan nilai metrik Pearson Correlation Coefficient ($R$) dan RMSE.Jika model terbukti robust (Pearson $R$ tinggi), seluruh 
+arsitektur dan bobot biner model disimpan ke dalam penyimpanan lokal menjadi satu file fisik final (misal: target_aware_gnn_model.pt).

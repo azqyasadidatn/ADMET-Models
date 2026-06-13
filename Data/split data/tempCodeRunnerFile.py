@@ -1,14 +1,8 @@
-import pandas as pd
-import rdkit as Chem
-from rdkit.Chem.Scaffolds import MurckoScaffold
+import os
 
-def get_scaffold(smiles):
-    try :
-        mol = Chem.MolFromSmiles(smiles)
-        return MurckoScaffold.GetScaffoldForMol(mol= mol, includeChirality= False) if mol is not None else ""
-    except :
-        return ""
+DATASET_DIR = r"D:\\KAMPUS\\gemastik25\\Data\\dataRaw"
+INDEX_FILE = r"D:\\KAMPUS\\gemastik25\\Data\\dataRaw\\v2020-other-PL"
 
-data = pd.read_csv("D:\KAMPUS\gemastik25\data\BBBP.csv")
-print("Mengekstrak data ...")
-data["scaffold"] = data["smiles"].apply(
+
+for item in os.listdir(INDEX_FILE):
+    print(item)
