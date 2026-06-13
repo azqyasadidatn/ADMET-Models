@@ -1,0 +1,27 @@
+# Dataset besar
+Data/dataRaw/v2020-other-PL/
+PDBind/rawdata/
+PDBind/rawdata2/
+PDBind/rawdata3/
+*.pdb
+
+# Model hasil training
+*.pt
+*.pth
+*.pkl
+
+
+
+# Cache
+__pycache__/
+.ipynb_checkpoints/
+
+# VSCode
+.vscode/
+
+# Output besar
+output/
+
+venv/
+.venv/
+env/

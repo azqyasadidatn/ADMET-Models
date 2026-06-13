@@ -13,10 +13,10 @@ def get_scaffold(smiles):
     except :
         return "INVALID"
 
-data = pd.read_csv(r"D:\KAMPUS\gemastik25\data\BBBP.csv")
+data = pd.read_csv(r"D:\KAMPUS\gemastik25\Data\dataRaw\bace.csv")
 print("Mengekstrak data ...")
 
-data["scaffold"] = data["smiles"].apply(get_scaffold)
+data["scaffold"] = data["mol"].apply(get_scaffold) #sesuaikan dengan nama untuk kolom yang berisi SMILES
 
 scaffold_sets = {}
 for i, scaffold in data["scaffold"].items():
