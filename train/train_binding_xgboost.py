@@ -9,8 +9,6 @@ Dataset   : BACE (pIC50 — continuous regression target)
 Features  : Morgan Fingerprint 2048-bit (ECFP4, radius=2)
 Task type : Regression
 Output    : BA_XGBoost.pkl saved to model/
-
-Author: GEMASTIK25 Pipeline
 ================================================================================
 """
 
@@ -46,12 +44,6 @@ MODEL_NAME     = "BA_XGBoost"
 # ============================================================================
 
 def extract_features(df, target_col):
-    """
-    Extract Morgan fingerprint features from SMILES strings.
-    - Drop NaN only for target_col (local handling)
-    - Morgan FP radius=2, nBits=2048
-    - Returns X as int8 array (memory efficient)
-    """
     df_clean = df.dropna(subset=[target_col]).copy()
 
     if df_clean.empty:
@@ -82,16 +74,9 @@ def extract_features(df, target_col):
     return np.array(X_list, dtype=np.int8), np.array(y_list, dtype=np.float32)
 
 
-# ============================================================================
 # TRAINING
-# ============================================================================
 
 def train_model(X_train, y_train, X_valid, y_valid):
-    """
-    Train XGBoost regression model with:
-    - RandomizedSearchCV (20 iter, 5-fold KFold)
-    - Early stopping on validation set via xgb.train()
-    """
 
     print(f"\n  Train samples : {len(X_train)}")
     print(f"  Valid samples : {len(X_valid)}")
@@ -139,9 +124,6 @@ def train_model(X_train, y_train, X_valid, y_valid):
     print(f"    Best params    : {best_params}")
     print(f"    Best CV score  : {best_score:.6f}  (neg_MSE)")
 
-    # -------------------------------------------------------------------------
-    # Final training with early stopping using xgb.train() (native Booster)
-    # -------------------------------------------------------------------------
     print(f"\n  Training final model with early stopping...")
 
     dtrain = xgb.DMatrix(X_train, label=y_train)

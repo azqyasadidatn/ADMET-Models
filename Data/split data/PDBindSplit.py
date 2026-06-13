@@ -21,12 +21,6 @@ OUTPUT_DATASET = "pdbbind_dataset.csv"
 # AFFINITY PARSER
 
 def load_affinity_index(index_file):
-    """
-    Parse PDBbind index file.
-
-    Returns:
-        dict[pdb_id] = affinity_value
-    """
 
     affinity_dict = {}
 
@@ -45,13 +39,6 @@ def load_affinity_index(index_file):
 
             pdb_id = parts[0].lower()
 
-            # contoh format:
-            # 1a1e 2.00 2001 Kd=...
-            #
-            # Ambil nilai pKd/pKi pada kolom ke-4
-            # Jika format index Anda berbeda,
-            # sesuaikan bagian ini.
-
             try:
                 affinity = float(parts[3])
                 affinity_dict[pdb_id] = affinity
@@ -59,8 +46,6 @@ def load_affinity_index(index_file):
                 continue
 
     return affinity_dict
-
-# fungsi untuk mengolag data pdb 
 
 def extract_sequence_from_pdb(pdb_file):
 

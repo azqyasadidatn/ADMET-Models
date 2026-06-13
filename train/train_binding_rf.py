@@ -10,7 +10,6 @@ Features  : Morgan Fingerprint 2048-bit (ECFP4, radius=2)
 Task type : Regression
 Output    : BA_RF.pkl saved to model/
 
-Author: GEMASTIK25 Pipeline
 ================================================================================
 """
 

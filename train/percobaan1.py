@@ -7,15 +7,11 @@ from sklearn.metrics import roc_auc_score
 from xgboost import XGBClassifier
 import joblib
 
-# LOAD DATASET
 
 df = pd.read_csv("bbbp.csv")
 
-# ambil kolom
 smiles_list = df["smiles"]
 labels = df["p_np"]
-
-# SMILES -> FINGERPRINT
 
 def smiles_to_fp(smiles):
     mol = Chem.MolFromSmiles(smiles)

@@ -94,18 +94,6 @@ def extract_features(df, target_col):
 # ============================================================================
 
 def train_model(X_train, y_train, X_valid, y_valid):
-    """
-    Train MLP regression model with:
-    - StandardScaler normalization (CRITICAL for MLP — neural nets need scaled input)
-    - Pipeline: Scaler → MLPRegressor
-    - RandomizedSearchCV (20 iter, 5-fold KFold)
-    - Final model retrained on train+valid combined
-
-    Why StandardScaler?
-    Morgan FP values are 0/1 binary, but MLP gradient descent is
-    sensitive to input scale. Scaling ensures stable training.
-    """
-
     print(f"\n  Train samples : {len(X_train)}")
     print(f"  Valid samples : {len(X_valid)}")
 

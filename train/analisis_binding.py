@@ -16,7 +16,6 @@ Metrics:
   - R²    : Coefficient of determination (higher = better)
   - Pearson R : Linear correlation (higher = better)
 
-Author: GEMASTIK25 Pipeline
 ================================================================================
 """
 
